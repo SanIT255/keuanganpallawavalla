@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Catatan Keuangan</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+  <!-- Konfigurasi belum diisi -->
+  <div id="viewConfig" class="auth-wrap" hidden>
+    <div class="auth-card">
+      <h2>⚙️ Konfigurasi belum diisi</h2>
+      <p class="muted">Buka file <b>config.js</b>, isi <b>SUPABASE_URL</b> dan <b>SUPABASE_ANON_KEY</b>, lalu upload ulang. Lihat PANDUAN.md.</p>
+    </div>
+  </div>
+
+  <!-- Halaman login / daftar -->
+  <div id="viewLogin" class="auth-wrap" hidden>
+    <div class="auth-card">
+      <h1>💰 Catatan Keuangan</h1>
+      <div class="seg">
+        <button type="button" class="seg-btn active" data-mode="masuk">Masuk</button>
+        <button type="button" class="seg-btn" data-mode="daftar">Daftar</button>
+      </div>
+      <form id="loginForm" autocomplete="on">
+        <label id="lblName" hidden>Nama lengkap
+          <input type="text" id="lName" maxlength="60" autocomplete="name">
+        </label>
+        <label>Email
+          <input type="email" id="lEmail" required autocomplete="username">
+        </label>
+        <label>Password
+          <input type="password" id="lPass" required minlength="6" autocomplete="current-password">
+        </label>
+        <button type="submit" class="btn primary" id="lSubmit">Masuk</button>
+        <p id="lMsg" class="msg" role="alert"></p>
+      </form>
+      <p class="muted small" id="lHint">Akun baru harus disetujui admin sebelum bisa dipakai.</p>
+    </div>
+  </div>
+
+  <!-- Menunggu persetujuan -->
+  <div id="viewPending" class="auth-wrap" hidden>
+    <div class="auth-card">
+      <h2>⏳ Menunggu persetujuan</h2>
+      <p>Akun <b id="pendingEmail"></b> belum aktif atau sedang dinonaktifkan. Hubungi admin untuk mengaktifkannya.</p>
+      <button class="btn ghost" id="btnPendingOut" type="button">Keluar</button>
+    </div>
+  </div>
+
+  <!-- Aplikasi -->
+  <div id="viewApp" hidden>
+    <header class="topbar">
+      <h1>💰 Catatan Keuangan</h1>
+      <div class="whoami">
+        <span id="whoEmail"></span>
+        <span class="badge" id="whoRole"></span>
+        <button class="btn ghost" id="btnLogout" type="button">Keluar</button>
+      </div>
+    </header>
+    <nav class="tabs" id="tabs">
+      <button class="tab active" data-tab="tabTx">Transaksi</button>
+      <button class="tab" data-tab="tabRekap">Rekap</button>
+      <button class="tab admin-only" data-tab="tabUsers" hidden>Pengguna</button>
+      <button class="tab admin-only" data-tab="tabLog" hidden>Log Aktivitas</button>
+    </nav>
+
+    <main class="container">
+      <!-- Pilihan cakupan data (admin) -->
+      <div class="scopebar admin-only" id="scopeBar" hidden>
+        Data yang ditampilkan:
+        <select id="scopeSel">
+          <option value="mine">Milik saya</option>
+          <option value="all">Semua pengguna</option>
+        </select>
+      </div>
+
+      <section class="cards">
+        <div class="card income"><span>Total Pemasukan</span><strong id="totIn">Rp 0</strong></div>
+        <div class="card expense"><span>Total Pengeluaran</span><strong id="totOut">Rp 0</strong></div>
+        <div class="card balance"><span>Saldo</span><strong id="totBal">Rp 0</strong></div>
+      </section>
+
+      <!-- TAB TRANSAKSI -->
+      <div id="tabTx" class="tabpane">
+        <section class="panel">
+          <h2 id="formTitle">Tambah Transaksi</h2>
+          <form id="form" autocomplete="off">
+            <div class="grid">
+              <label>Jenis
+                <select id="fType" required>
+                  <option value="pemasukan">Pemasukan</option>
+                  <option value="pengeluaran">Pengeluaran</option>
+                </select>
+              </label>
+              <label>Kategori <select id="fCat" required></select></label>
+              <label>Tanggal <input type="date" id="fDate" required></label>
+              <label>Jumlah (Rp) <input type="number" id="fAmount" min="1" step="1" placeholder="50000" required></label>
+              <label class="span2">Keterangan
+                <input type="text" id="fNote" maxlength="120" placeholder="Contoh: makan siang di warung">
+              </label>
+            </div>
+            <div class="row">
+              <button type="submit" class="btn primary" id="btnSave">Simpan</button>
+              <button type="button" class="btn ghost" id="btnCancel" hidden>Batal</button>
+            </div>
+          </form>
+        </section>
+
+        <section class="panel">
+          <div class="rekap-head">
+            <h2>Daftar Transaksi</h2>
+            <div class="actions">
+              <button class="btn ghost sm" id="btnImport" type="button" hidden>Impor data lama</button>
+              <button class="btn ghost sm" id="btnExportCsv" type="button">Ekspor CSV</button>
+            </div>
+          </div>
+          <div class="filters">
+            <input type="month" id="filMonth" title="Filter bulan">
+            <select id="filType">
+              <option value="">Semua jenis</option>
+              <option value="pemasukan">Pemasukan</option>
+              <option value="pengeluaran">Pengeluaran</option>
+            </select>
+            <input type="search" id="filSearch" placeholder="Cari keterangan/kategori…">
+            <button class="btn ghost" id="btnResetFilter" type="button">Reset</button>
+          </div>
+          <div class="table-wrap">
+            <table id="txTable">
+              <thead>
+                <tr><th>Tanggal</th><th class="ownercol">Pemilik</th><th>Jenis</th><th>Kategori</th><th>Keterangan</th><th class="num">Jumlah</th><th>Aksi</th></tr>
+              </thead>
+              <tbody id="tbody"></tbody>
+            </table>
+          </div>
+          <p class="muted" id="emptyMsg" hidden>Belum ada transaksi.</p>
+          <p class="muted" id="filterSum"></p>
+        </section>
+      </div>
+
+      <!-- TAB REKAP -->
+      <div id="tabRekap" class="tabpane" hidden>
+        <section class="panel">
+          <div class="rekap-head">
+            <h2>Rekap Tahunan</h2>
+            <select id="yearSel"></select>
+          </div>
+          <div class="cards small">
+            <div class="card income"><span>Pemasukan tahun ini</span><strong id="yIn">Rp 0</strong></div>
+            <div class="card expense"><span>Pengeluaran tahun ini</span><strong id="yOut">Rp 0</strong></div>
+            <div class="card balance"><span>Selisih</span><strong id="yBal">Rp 0</strong></div>
+          </div>
+          <h3>Per Bulan</h3>
+          <div class="chart" id="chart"></div>
+          <div class="legend"><span class="dot in"></span> Pemasukan <span class="dot out"></span> Pengeluaran</div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Bulan</th><th class="num">Pemasukan</th><th class="num">Pengeluaran</th><th class="num">Selisih</th></tr></thead>
+              <tbody id="monthBody"></tbody>
+              <tfoot id="monthFoot"></tfoot>
+            </table>
+          </div>
+          <h3>Pengeluaran per Kategori <small class="muted">(setahun)</small></h3>
+          <div id="catYear" class="catlist"></div>
+          <div class="rekap-head">
+            <h3>Pengeluaran per Kategori dalam Bulan</h3>
+            <select id="monthSel"></select>
+          </div>
+          <div id="catMonth" class="catlist"></div>
+        </section>
+      </div>
+
+      <!-- TAB PENGGUNA (admin) -->
+      <div id="tabUsers" class="tabpane" hidden>
+        <section class="panel">
+          <div class="rekap-head">
+            <h2>Pengguna &amp; Hak Akses</h2>
+            <button class="btn ghost sm" id="btnReloadUsers" type="button">Muat ulang</button>
+          </div>
+          <p class="muted small">Akun baru berstatus <b>Menunggu</b>. Klik <b>Aktifkan</b> agar bisa masuk. <b>Admin</b> dapat mengelola pengguna dan melihat semua data; <b>User</b> hanya mengelola datanya sendiri.</p>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Email</th><th>Nama</th><th>Peran</th><th>Status</th><th>Terdaftar</th><th>Aksi</th></tr></thead>
+              <tbody id="usersBody"></tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+
+      <!-- TAB LOG (admin) -->
+      <div id="tabLog" class="tabpane" hidden>
+        <section class="panel">
+          <div class="rekap-head">
+            <h2>Log Aktivitas</h2>
+            <div class="actions">
+              <button class="btn ghost sm" id="btnReloadLog" type="button">Muat ulang</button>
+              <button class="btn ghost sm" id="btnLogCsv" type="button">Ekspor CSV</button>
+            </div>
+          </div>
+          <p class="muted small">Waktu dicatat oleh server (WIB). Menampilkan 500 catatan terbaru.</p>
+          <div class="filters log">
+            <select id="logAction">
+              <option value="">Semua aksi</option>
+              <option>login</option><option>logout</option><option>daftar</option>
+              <option>tambah transaksi</option><option>ubah transaksi</option><option>hapus transaksi</option>
+              <option>ubah hak akses</option>
+            </select>
+            <input type="search" id="logSearch" placeholder="Cari email / detail…">
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Waktu (WIB)</th><th>Pengguna</th><th>Aksi</th><th>Detail</th></tr></thead>
+              <tbody id="logBody"></tbody>
+            </table>
+          </div>
+          <p class="muted" id="logEmpty" hidden>Belum ada catatan.</p>
+        </section>
+      </div>
+    </main>
+  </div>
+
+  <footer>Data tersimpan aman di database (Supabase) dan dilindungi hak akses per pengguna.</footer>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="config.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
