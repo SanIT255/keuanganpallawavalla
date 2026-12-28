@@ -5,7 +5,6 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Catatan Keuangan</title>
   <link rel="stylesheet" href="style.css">
-  <link rel="icon" type="image/png" href="pallawa.png">
 </head>
 <body>
 
@@ -70,11 +69,11 @@
 
     <main class="container">
       <!-- Pilihan cakupan data (admin) -->
-      <div class="scopebar admin-only" id="scopeBar" hidden>
+      <div class="scopebar" id="scopeBar">
         Data yang ditampilkan:
         <select id="scopeSel">
-          <option value="mine">Milik saya</option>
-          <option value="all">Semua pengguna</option>
+          <option value="all">Semua catatan (bersama)</option>
+          <option value="mine">Hanya catatan saya</option>
         </select>
       </div>
 
@@ -86,7 +85,8 @@
 
       <!-- TAB TRANSAKSI -->
       <div id="tabTx" class="tabpane">
-        <section class="panel">
+        <p class="panel muted" id="viewerNote" hidden>Akunmu berperan <b>User</b>: kamu bisa melihat saldo, semua catatan, dan rekap. Input dan perubahan data hanya dapat dilakukan oleh Admin.</p>
+        <section class="panel" id="formPanel">
           <h2 id="formTitle">Tambah Transaksi</h2>
           <form id="form" autocomplete="off">
             <div class="grid">
@@ -131,7 +131,7 @@
           <div class="table-wrap">
             <table id="txTable">
               <thead>
-                <tr><th>Tanggal</th><th class="ownercol">Pemilik</th><th>Jenis</th><th>Kategori</th><th>Keterangan</th><th class="num">Jumlah</th><th>Aksi</th></tr>
+                <tr><th>Tanggal</th><th class="ownercol">Pencatat</th><th>Jenis</th><th>Kategori</th><th>Keterangan</th><th class="num">Jumlah</th><th id="thAct">Aksi</th></tr>
               </thead>
               <tbody id="tbody"></tbody>
             </table>
@@ -180,7 +180,7 @@
             <h2>Pengguna &amp; Hak Akses</h2>
             <button class="btn ghost sm" id="btnReloadUsers" type="button">Muat ulang</button>
           </div>
-          <p class="muted small">Akun baru berstatus <b>Menunggu</b>. Klik <b>Aktifkan</b> agar bisa masuk. <b>Admin</b> dapat mengelola pengguna dan melihat semua data; <b>User</b> hanya mengelola datanya sendiri.</p>
+          <p class="muted small">Akun baru berstatus <b>Menunggu</b>. Klik <b>Aktifkan</b> agar bisa masuk. Semua akun aktif melihat data keuangan yang sama. <b>Admin</b>: input, ubah, hapus data, kelola pengguna, dan lihat log. <b>User</b>: hanya melihat saldo, daftar, dan rekap.</p>
           <div class="table-wrap">
             <table>
               <thead><tr><th>Email</th><th>Nama</th><th>Peran</th><th>Status</th><th>Terdaftar</th><th>Aksi</th></tr></thead>

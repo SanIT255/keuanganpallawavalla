@@ -46,9 +46,14 @@
 
   var me = null, profile = null;
   var data = [], users = [], userMap = {}, logs = [];
-  var scope = 'mine', editingId = null, routeSeq = 0;
+  var scope = 'all', editingId = null, routeSeq = 0;
 
   function isAdmin() { return profile && profile.role === 'admin' && profile.active; }
+  function canWrite() { return isAdmin(); }            // hanya Admin yang boleh input/ubah/hapus
+  function canEditRow() { return isAdmin(); }
+  function roleLabel(r) { return r === 'admin' ? 'Admin' : 'User'; }
+  // data yang sedang ditampilkan (semua catatan, atau hanya milik sendiri)
+  function cur() { return scope === 'mine' ? data.filter(function (t) { return t.user_id === me.id; }) : data; }
 
   /* ---------- Login / daftar ---------- */
   var mode = 'masuk';
@@ -118,11 +123,13 @@
       return;
     }
     $('whoEmail').textContent = profile.email;
-    $('whoRole').textContent = profile.role === 'admin' ? 'Admin' : 'User';
+    $('whoRole').textContent = roleLabel(profile.role);
     $('whoRole').className = 'badge ' + profile.role;
     document.querySelectorAll('.admin-only').forEach(function (el) { el.hidden = !isAdmin(); });
-    scope = 'mine';
-    $('scopeSel').value = 'mine';
+    scope = 'all';
+    $('scopeSel').value = 'all';
+    $('formPanel').hidden = !canWrite();
+    $('viewerNote').hidden = canWrite();
     show('viewApp');
     activateTab('tabTx');
     resetForm();
@@ -145,7 +152,7 @@
     document.querySelectorAll('.tabpane').forEach(function (p) { p.hidden = p.id !== id; });
     var isDataTab = id === 'tabTx' || id === 'tabRekap';
     document.querySelector('.cards').hidden = !isDataTab;
-    $('scopeBar').hidden = !(isAdmin() && isDataTab);
+    $('scopeBar').hidden = !isDataTab;
     if (id === 'tabUsers') loadUsers();
     if (id === 'tabLog') loadLogs();
   }
@@ -157,12 +164,10 @@
   /* ---------- Data transaksi ---------- */
   async function loadTx() {
     var all = [], from = 0, size = 1000;
-    if (isAdmin() && !users.length) await loadUsers(true);
     for (;;) {
       var q = sb.from('transactions').select('*')
         .order('date', { ascending: false }).order('created_at', { ascending: false })
         .range(from, from + size - 1);
-      if (!(isAdmin() && scope === 'all')) q = q.eq('user_id', me.id);
       var r = await q;
       if (r.error) throw r.error;
       all = all.concat(r.data || []);
@@ -171,10 +176,8 @@
     }
     data = all.map(function (t) { t.amount = Number(t.amount); return t; });
   }
-  $('scopeSel').addEventListener('change', async function () {
+  $('scopeSel').addEventListener('change', function () {
     scope = $('scopeSel').value;
-    try { await loadTx(); } catch (e) { alert(errText(e)); }
-    resetForm();
     render();
   });
 
@@ -221,7 +224,7 @@
 
   function edit(id) {
     var t = data.find(function (x) { return x.id === id; });
-    if (!t || t.user_id !== me.id) return;
+    if (!t || !canEditRow(t)) return;
     editingId = t.id;
     $('fType').value = t.type;
     fillCats(t.category);
@@ -252,11 +255,15 @@
     renderList();
   });
 
-  function ownerName(uid) { var u = userMap[uid]; return u ? u.email : (uid === me.id ? profile.email : '-'); }
+  function ownerName(t) {
+    if (t.owner_label) return t.owner_label;
+    var u = userMap[t.user_id];
+    return u ? (u.full_name || u.email) : (t.user_id === me.id ? (profile.full_name || profile.email) : '-');
+  }
 
   function filtered() {
     var m = $('filMonth').value, ty = $('filType').value, q = $('filSearch').value.trim().toLowerCase();
-    return data.filter(function (t) {
+    return cur().filter(function (t) {
       if (m && t.date.slice(0, 7) !== m) return false;
       if (ty && t.type !== ty) return false;
       if (q && (t.note + ' ' + t.category).toLowerCase().indexOf(q) < 0) return false;
@@ -264,24 +271,24 @@
     });
   }
   function renderList() {
-    var showOwner = isAdmin() && scope === 'all';
-    $('txTable').classList.toggle('show-owner', showOwner);
+    $('txTable').classList.add('show-owner');
+    $('thAct').hidden = !canWrite();
     var list = filtered();
     $('tbody').innerHTML = list.map(function (t) {
-      var mine = t.user_id === me.id;
+      var editable = canEditRow(t);
       return '<tr>' +
         '<td>' + esc(t.date.split('-').reverse().join('/')) + '</td>' +
-        '<td class="ownercol">' + esc(ownerName(t.user_id)) + '</td>' +
+        '<td class="ownercol">' + esc(ownerName(t)) + '</td>' +
         '<td><span class="badge ' + t.type + '">' + (t.type === 'pemasukan' ? 'Pemasukan' : 'Pengeluaran') + '</span></td>' +
         '<td>' + esc(t.category) + '</td>' +
         '<td class="notecol">' + esc(t.note) + '</td>' +
         '<td class="num ' + (t.type === 'pemasukan' ? 'in' : 'out') + '">' + (t.type === 'pemasukan' ? '+' : '-') + rp(t.amount) + '</td>' +
-        '<td>' + (mine
-          ? '<button class="btn sm" data-edit="' + esc(t.id) + '">Edit</button> <button class="btn sm danger" data-del="' + esc(t.id) + '">Hapus</button>'
-          : '<span class="muted">hanya lihat</span>') + '</td></tr>';
+        (editable
+          ? '<td><button class="btn sm" data-edit="' + esc(t.id) + '">Edit</button> <button class="btn sm danger" data-del="' + esc(t.id) + '">Hapus</button></td>'
+          : '') + '</tr>';
     }).join('');
     $('emptyMsg').hidden = list.length > 0;
-    $('emptyMsg').textContent = data.length ? 'Tidak ada transaksi yang cocok dengan filter.' : 'Belum ada transaksi.';
+    $('emptyMsg').textContent = cur().length ? 'Tidak ada transaksi yang cocok dengan filter.' : 'Belum ada transaksi.';
     var fi = sum(list, 'pemasukan'), fo = sum(list, 'pengeluaran');
     $('filterSum').textContent = list.length
       ? 'Menampilkan ' + list.length + ' transaksi · Pemasukan ' + rp(fi) + ' · Pengeluaran ' + rp(fo) + ' · Selisih ' + rp(fi - fo) : '';
@@ -295,7 +302,7 @@
 
   /* ---------- Ringkasan & rekap ---------- */
   function renderTotals() {
-    var i = sum(data, 'pemasukan'), o = sum(data, 'pengeluaran');
+    var i = sum(cur(), 'pemasukan'), o = sum(cur(), 'pengeluaran');
     $('totIn').textContent = rp(i);
     $('totOut').textContent = rp(o);
     $('totBal').textContent = rp(i - o);
@@ -303,7 +310,7 @@
   }
   function years() {
     var set = {}; set[new Date().getFullYear()] = 1;
-    data.forEach(function (t) { set[t.date.slice(0, 4)] = 1; });
+    cur().forEach(function (t) { set[t.date.slice(0, 4)] = 1; });
     return Object.keys(set).sort().reverse();
   }
   function renderSelects() {
@@ -333,7 +340,7 @@
   }
   function renderRekap() {
     var y = $('yearSel').value;
-    var yearData = data.filter(function (t) { return t.date.slice(0, 4) === y; });
+    var yearData = cur().filter(function (t) { return t.date.slice(0, 4) === y; });
     var inM = [], outM = [], i;
     for (i = 0; i < 12; i++) { inM.push(0); outM.push(0); }
     yearData.forEach(function (t) {
@@ -376,7 +383,7 @@
       return '<tr><td>' + esc(u.email) + (self ? ' <span class="muted">(kamu)</span>' : '') + '</td>' +
         '<td>' + esc(u.full_name || '-') + '</td>' +
         '<td><select data-role="' + esc(u.id) + '"' + (self ? ' disabled' : '') + '>' +
-        '<option value="user"' + (u.role === 'user' ? ' selected' : '') + '>User</option>' +
+        '<option value="user"' + (u.role !== 'admin' ? ' selected' : '') + '>User (hanya lihat)</option>' +
         '<option value="admin"' + (u.role === 'admin' ? ' selected' : '') + '>Admin</option></select></td>' +
         '<td><span class="badge ' + (u.active ? 'aktif' : 'menunggu') + '">' + (u.active ? 'Aktif' : 'Menunggu/Nonaktif') + '</span></td>' +
         '<td>' + esc(wib(u.created_at)) + '</td>' +
@@ -403,7 +410,7 @@
     if (!s) return;
     var u = userMap[s.dataset.role];
     if (!u) return;
-    if (!confirm('Ubah peran ' + u.email + ' menjadi ' + s.value + '?')) { s.value = u.role; return; }
+    if (!confirm('Ubah peran ' + u.email + ' menjadi ' + roleLabel(s.value) + '?')) { s.value = u.role; return; }
     updateUser(u.id, { role: s.value });
   });
   $('btnReloadUsers').addEventListener('click', function () { loadUsers(); });
@@ -450,11 +457,9 @@
     return '"' + s.replace(/"/g, '""') + '"';
   }
   $('btnExportCsv').addEventListener('click', function () {
-    var showOwner = isAdmin() && scope === 'all';
-    var rows = [(showOwner ? 'Pemilik,' : '') + 'Tanggal,Jenis,Kategori,Keterangan,Jumlah'];
+    var rows = ['Pencatat,Tanggal,Jenis,Kategori,Keterangan,Jumlah'];
     filtered().forEach(function (t) {
-      var cols = [t.date, t.type, t.category, t.note, t.amount];
-      if (showOwner) cols.unshift(ownerName(t.user_id));
+      var cols = [ownerName(t), t.date, t.type, t.category, t.note, t.amount];
       rows.push(cols.map(csvCell).join(','));
     });
     download('keuangan-' + todayStr() + '.csv', '\ufeff' + rows.join('\n'));
@@ -480,7 +485,7 @@
       });
     } catch (e) { return []; }
   }
-  function refreshImportBtn() { $('btnImport').hidden = legacyItems().length === 0; }
+  function refreshImportBtn() { $('btnImport').hidden = !canWrite() || legacyItems().length === 0; }
   $('btnImport').addEventListener('click', async function () {
     var items = legacyItems();
     if (!items.length) return;

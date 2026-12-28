@@ -93,3 +93,5 @@ table.show-owner .ownercol{display:table-cell}
 .filters.log{grid-template-columns:1fr 2fr}
 .actions{display:flex;gap:.5rem;flex-wrap:wrap}
 td select{width:auto;padding:.25rem .4rem}
+
+.badge.viewer{background:#ede9fe;color:#5b21b6}
